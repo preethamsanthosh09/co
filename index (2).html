@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cache Mapping Simulator</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🧠</text></svg>">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#f3f5f7;--page:linear-gradient(160deg,#d9eaf7,#e7e0f6 55%,#fbe8da) fixed;--card:#fff;--ink:#14212b;--mute:#5d6b76;--line:#d5dce2;--accent:#0d5c7a;--hit:#1c7c4a;--hitbg:#dff3e6;--miss:#b3322a;--missbg:#fbe4e1;--cur:#fff3c4;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--page:linear-gradient(160deg,#0c1b2a,#1a1530 60%,#2a1a1c) fixed;--bg:#0f171d;--card:#17222a;--ink:#e6edf1;--mute:#93a3ae;--line:#2c3b46;--accent:#5bbbe0;--hit:#6fd39b;--hitbg:#173a29;--miss:#f08a82;--missbg:#40201d;--cur:#4a4118;color-scheme:dark}}
+:root[data-theme="dark"]{--page:linear-gradient(160deg,#0c1b2a,#1a1530 60%,#2a1a1c) fixed;--bg:#0f171d;--card:#17222a;--ink:#e6edf1;--mute:#93a3ae;--line:#2c3b46;--accent:#5bbbe0;--hit:#6fd39b;--hitbg:#173a29;--miss:#f08a82;--missbg:#40201d;--cur:#4a4118;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--page);min-height:100vh;color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif}
+.mono,code,td,input,select,textarea{font-family:"IBM Plex Mono",ui-monospace,Menlo,monospace}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 48px}
+h1{font-size:1.6rem;margin:0 0 4px}
+h2{font-size:1.1rem;margin:0 0 10px}
+p{margin:0 0 10px}.mute{color:var(--mute)}
+.tabs{display:flex;gap:4px;margin:16px 0;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;padding:10px 14px;font:inherit;color:var(--mute);cursor:pointer}
+.tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:.85rem;color:var(--mute);margin-bottom:4px}
+select,input,textarea{width:100%;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink);font-size:.9rem}
+button.btn{padding:9px 16px;border-radius:6px;border:1px solid var(--accent);background:var(--accent);color:var(--bg);font:inherit;font-weight:600;cursor:pointer}
+button.btn.alt{background:none;color:var(--accent)}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.bits{display:flex;gap:0;font-family:"IBM Plex Mono",monospace;margin:8px 0}
+.bits div{padding:6px 10px;border:1px solid var(--line);text-align:center}
+.bits small{display:block;font-size:.7rem;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:.85rem}
+th,td{border:1px solid var(--line);padding:6px 8px;text-align:center;white-space:nowrap}
+th{background:var(--bg);font-weight:600}
+td.cur{background:var(--cur)}td.empty{color:var(--mute)}
+.stats{display:flex;gap:20px;flex-wrap:wrap;font-size:1.05rem}
+.stats b{font-size:1.5rem;display:block}
+.chips{display:flex;gap:4px;flex-wrap:wrap}
+.chip{padding:2px 8px;border-radius:12px;font-size:.8rem;font-family:"IBM Plex Mono",monospace}
+.chip.h{background:var(--hitbg);color:var(--hit)}.chip.m{background:var(--missbg);color:var(--miss)}.chip.n{background:var(--bg);color:var(--mute);border:1px solid var(--line)}
+#log{max-height:200px;overflow:auto;font-size:.85rem}
+#log div{padding:3px 0;border-bottom:1px solid var(--line)}
+.bar{height:14px;background:var(--hit);border-radius:3px;min-width:2px}
+.hidden{display:none}
+@media (prefers-reduced-motion:no-preference){.chip{transition:background .2s}}
+</style>
+</head>
+<body>
+<main>
+<h1>Cache mapping simulator</h1>
+<p class="mute">Feed memory addresses to a small cache and watch where each block goes under direct, set-associative and fully associative mapping.</p>
+
+<div class="tabs" role="tablist">
+<button role="tab" aria-selected="true" data-tab="sim">Simulator</button>
+<button role="tab" aria-selected="false" data-tab="cmp">Compare mappings</button>
+</div>
+
+<section id="sim">
+<div class="card">
+<div class="grid">
+<div><label for="map">Mapping</label><select id="map"><option value="1">Direct mapped</option><option value="set">Set associative</option><option value="0">Fully associative</option></select></div>
+<div id="wayBox" class="hidden"><label for="ways">Ways per set</label><select id="ways"><option>2</option><option>4</option></select></div>
+<div><label for="blocks">Cache blocks</label><select id="blocks"><option>4</option><option selected>8</option><option>16</option></select></div>
+<div><label for="bsize">Words per block</label><select id="bsize"><option>1</option><option selected>2</option><option>4</option></select></div>
+<div><label for="pol">Replacement</label><select id="pol"><option value="lru">LRU</option><option value="fifo">FIFO</option></select></div>
+</div>
+<div style="margin-top:12px"><label for="seq">Word addresses, comma separated (0 to 255)</label>
+<input id="seq" value="0, 4, 8, 0, 16, 4, 32, 0, 8, 64, 4, 16">
+</div>
+<div class="row">
+<button class="btn" id="step">Step</button>
+<button class="btn alt" id="run">Run all</button>
+<button class="btn alt" id="reset">Reset</button>
+<select id="preset" aria-label="Example sequence" style="width:auto">
+<option value="">Example sequences</option>
+<option value="0,4,8,0,16,4,32,0,8,64,4,16">Mixed pattern</option>
+<option value="0,16,0,16,0,16,0,16">Ping-pong conflict</option>
+<option value="0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15">Sequential scan</option>
+<option value="0,8,16,24,32,0,8,16,24,32">Loop larger than cache</option>
+</select>
+</div>
+</div>
+
+<div class="card">
+<h2>Current access</h2>
+<div id="addr" class="mute">Press Step to process the first address.</div>
+<div id="bits" class="bits"></div>
+<div id="msg"></div>
+</div>
+
+<div class="card">
+<h2>Cache contents</h2>
+<div class="scroll"><table id="cache"></table></div>
+</div>
+
+<div class="card">
+<div class="stats" id="stats"></div>
+<div class="chips" id="chips" style="margin-top:12px"></div>
+</div>
+<div class="card"><h2>Access log</h2><div id="log" class="mute">Nothing yet.</div></div>
+</section>
+
+<section id="cmp" class="hidden">
+<div class="card">
+<p>Runs the address sequence from the Simulator tab on the same cache size and block size, using every mapping.</p>
+<button class="btn" id="go">Run comparison</button>
+<div class="scroll" style="margin-top:12px"><table id="cmpT"></table></div>
+</div>
+</section>
+
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const log2=n=>Math.round(Math.log2(n));
+const ADDR_BITS=8;
+const bin=(n,w)=>w>0?n.toString(2).padStart(w,"0"):"";
+
+function makeSim(cfg){
+  const ways=cfg.ways===0?cfg.blocks:cfg.ways;
+  const nsets=cfg.blocks/ways;
+  const sets=Array.from({length:nsets},()=>Array(ways).fill(null));
+  return {cfg,ways,nsets,sets,clock:0,hits:0,misses:0,seen:new Set(),
+  access(addr){
+    const B=cfg.bsize,blk=Math.floor(addr/B),off=addr%B,set=blk%nsets,tag=Math.floor(blk/nsets);
+    this.clock++;
+    const row=this.sets[set];
+    let w=row.findIndex(e=>e&&e.tag===tag);
+    let r={addr,blk,off,set,tag,hit:w>=0};
+    if(r.hit){this.hits++;row[w].t=this.clock;r.way=w;}
+    else{
+      this.misses++;
+      r.kind=this.seen.has(blk)?(ways===cfg.blocks?"capacity":"conflict"):"compulsory";
+      w=row.findIndex(e=>!e);
+      if(w<0){
+        const key=cfg.pol==="lru"?"t":"f";
+        w=row.reduce((b,e,i)=>e[key]<row[b][key]?i:b,0);
+        r.evicted=row[w].blk;
+      }
+      row[w]={tag,blk,t:this.clock,f:this.clock};
+      r.way=w;
+    }
+    this.seen.add(blk);
+    return r;
+  }};
+}
+function selWays(){const m=$("map").value;return m==="set"?+$("ways").value:+m}
+function cfg(ways){return{ways:ways!==undefined?ways:selWays(),blocks:+$("blocks").value,bsize:+$("bsize").value,pol:$("pol").value}}
+function parseSeq(){
+  const a=$("seq").value.split(/[\s,]+/).filter(Boolean).map(Number);
+  if(!a.length||a.some(n=>!Number.isInteger(n)||n<0||n>255)){return null}
+  return a;
+}
+
+let sim,seq,pos,hist,last;
+function reset(){
+  $("wayBox").classList.toggle("hidden",$("map").value!=="set");
+  seq=parseSeq();
+  if(!seq){$("msg").innerHTML='<span class="chip m">Enter whole numbers from 0 to 255, separated by commas.</span>';seq=[];}
+  else $("msg").innerHTML="";
+  sim=makeSim(cfg());pos=0;hist=[];last=null;
+  $("addr").textContent=seq.length?"Press Step to process the first address.":"";
+  $("bits").innerHTML="";
+  $("log").textContent="Nothing yet.";
+  render();
+}
+function render(){
+  const t=$("cache"),c=sim.cfg;
+  let h="<tr><th>Set</th>";
+  for(let w=0;w<sim.ways;w++)h+=`<th>Way ${w}</th>`;
+  h+="</tr>";
+  sim.sets.forEach((row,s)=>{
+    h+=`<tr><th>${s}</th>`;
+    row.forEach((e,w)=>{
+      const cur=last&&last.set===s&&last.way===w;
+      if(!e)h+=`<td class="empty${cur?" cur":""}">empty</td>`;
+      else h+=`<td class="${cur?"cur":""}">tag ${e.tag}<br><small>words ${e.blk*c.bsize}–${e.blk*c.bsize+c.bsize-1}</small></td>`;
+    });
+    h+="</tr>";
+  });
+  t.innerHTML=h;
+  const tot=sim.hits+sim.misses;
+  $("stats").innerHTML=`<div><b>${sim.hits}</b>hits</div><div><b>${sim.misses}</b>misses</div><div><b>${tot?(100*sim.hits/tot).toFixed(1):"0.0"}%</b>hit ratio</div><div><b>${pos}/${seq.length}</b>processed</div>`;
+  $("chips").innerHTML=hist.map(r=>`<span class="chip ${r.hit?"h":"m"}">${r.addr} ${r.hit?"H":"M"}</span>`).join("");
+  $("step").disabled=pos>=seq.length;
+}
+function doStep(){
+  if(pos>=seq.length)return;
+  const c=sim.cfg,r=sim.access(seq[pos++]);
+  last=r;hist.push(r);
+  const ib=log2(sim.nsets),ob=log2(c.bsize),tb=ADDR_BITS-ib-ob;
+  const b=bin(r.addr,ADDR_BITS);
+  $("addr").innerHTML=`Address <b>${r.addr}</b> = <code>${b}</code> → memory block ${r.blk}`;
+  $("bits").innerHTML=`<div>${bin(r.tag,tb)||"–"}<small>tag (${tb})</small></div><div>${ib?bin(r.set,ib):"–"}<small>set index (${ib})</small></div><div>${ob?bin(r.off,ob):"–"}<small>offset (${ob})</small></div>`;
+  let m=r.hit?`<span class="chip h">Hit</span> Block ${r.blk} is already in set ${r.set}.`
+    :`<span class="chip m">Miss (${r.kind})</span> Block ${r.blk} loaded into set ${r.set}, way ${r.way}.`+(r.evicted!==undefined?` Evicted block ${r.evicted}.`:"");
+  $("msg").innerHTML=m;
+  const L=$("log");if(pos===1)L.innerHTML="";
+  L.insertAdjacentHTML("beforeend",`<div>#${pos} addr ${r.addr}: ${r.hit?"hit":"miss ("+r.kind+")"} · set ${r.set}, tag ${r.tag}</div>`);
+  L.scrollTop=L.scrollHeight;
+  render();
+}
+$("step").onclick=doStep;
+$("run").onclick=()=>{while(pos<seq.length)doStep()};
+$("reset").onclick=reset;
+["map","ways","blocks","bsize","pol"].forEach(i=>$(i).onchange=reset);
+$("seq").onchange=reset;
+$("preset").onchange=e=>{if(e.target.value){$("seq").value=e.target.value.split(",").join(", ");reset();e.target.value=""}};
+
+$("go").onclick=()=>{
+  const s=parseSeq();if(!s){$("cmpT").innerHTML="<tr><td>Fix the address sequence on the Simulator tab first.</td></tr>";return}
+  const sw=+$("ways").value;const rows=[["Direct mapped",1],["Set associative ("+sw+"-way)",sw],["Fully associative",0]];
+  let h="<tr><th>Mapping</th><th>Hits</th><th>Misses</th><th>Hit ratio</th><th></th></tr>";
+  rows.forEach(([n,w])=>{
+    const c=cfg(w);if(w>c.blocks)return;
+    const m=makeSim(c);s.forEach(a=>m.access(a));
+    const p=100*m.hits/s.length;
+    h+=`<tr><td style="text-align:left">${n}</td><td>${m.hits}</td><td>${m.misses}</td><td>${p.toFixed(1)}%</td><td style="width:35%"><div class="bar" style="width:${p}%"></div></td></tr>`;
+  });
+  $("cmpT").innerHTML=h;
+};
+
+document.querySelectorAll(".tabs button").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".tabs button").forEach(x=>x.setAttribute("aria-selected",x===b));
+  ["sim","cmp"].forEach(id=>$(id).classList.toggle("hidden",id!==b.dataset.tab));
+});
+reset();
+</script>
+</body>
+</html>
